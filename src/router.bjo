@@ -27,6 +27,7 @@
   path-segments)
 
 (import (std prelude))
+(import (std string-slice))
 (import (bjoweb core))
 
 ;; ---------------------------------------------------------------------------
@@ -156,9 +157,9 @@
 ;; ---------------------------------------------------------------------------
 
 ;; Matching runs for every request, so it allocates little: the path's pieces
-;; are slices of it in an array of the exact size, not a `Vec` of copies, a
-;; route is first tested without binding anything, and only the route that
-;; matched binds its parameters. Splitting the path into a `Vec` and binding
+;; are `StringSlice`s of it in an array of the exact size, not a `Vec` of
+;; copies, a route is first tested without binding anything, and only the
+;; route that matched copies its parameters into strings. Splitting the path into a `Vec` and binding
 ;; as it went cost about 900 bytes a request.
 
 ;; The cursor at or after `c` that is not on a `/`, or the end.
@@ -184,18 +185,18 @@
         (go (past-slashes path (to-slash path c)) (+ n 1)))))
 
 ;; The pieces of `path-segments`, as slices of `path`.
-(: path-pieces (-> string (Array string)))
+(: path-pieces (-> string (Array StringSlice)))
 (defun (path-pieces path)
   (def out (make-array (piece-count path)))
   (let go ((c (past-slashes path (string-cursor-start path))) (i 0))
     (unless (string-cursor-end? path c)
       (def end (to-slash path c))
-      (array-set! out i (substring/slice path c end))
+      (array-set! out i (string-slice path #:from c #:to end))
       (go (past-slashes path end) (+ i 1))))
   out)
 
 ;; Whether the segments match the pieces. Binds nothing.
-(: segments-match? (-> (Vec Segment) (Array string) bool))
+(: segments-match? (-> (Vec Segment) (Array StringSlice) bool))
 (defun (segments-match? segs pieces)
   (def n (vec-length segs))
   (def m (array-length pieces))
@@ -207,28 +208,28 @@
           ;; `Rest` consumes all remaining pieces.
           ((Rest name) #t)
           ((Param name) (and (< i m) (go (+ i 1))))
-          ((Literal want) (and (< i m) (= want (array-ref pieces i)) (go (+ i 1))))))))
+          ((Literal want) (and (< i m) (slice=? (array-ref pieces i) want) (go (+ i 1))))))))
 
 ;; The parameters that segments which match bind.
-(: bind-params (-> (Vec Segment) (Array string) (Map string string)))
+(: bind-params (-> (Vec Segment) (Array StringSlice) (Map string string)))
 (defun (bind-params segs pieces)
   (let go ((i 0) (params (map-empty)))
     (if (>= i (vec-length segs))
         params
         (match (vec-ref segs i)
           ((Rest name) (map-set params name (join-from pieces i)))
-          ((Param name) (go (+ i 1) (map-set params name (array-ref pieces i))))
+          ((Param name) (go (+ i 1) (map-set params name (slice->string (array-ref pieces i)))))
           ((Literal want) (go (+ i 1) params))))))
 
 ;; Joins elements of `pieces` from index `from` using slashes.
-(: join-from (-> (Array string) int string))
+(: join-from (-> (Array StringSlice) int string))
 (defun (join-from pieces from)
   (string-join (loop (:for j (range from (array-length pieces)))
-                     (:acc out (vecing (array-ref pieces j))))
+                     (:acc out (vecing (slice->string (array-ref pieces j)))))
                "/"))
 
 ;; The index of the first route for the method whose segments match, or -1.
-(: find-route (-> Router (Array string) string int))
+(: find-route (-> Router (Array StringSlice) string int))
 (defun (find-route rt pieces method)
   (def rs (record-ref rt routes))
   (let go ((i 0))
@@ -244,7 +245,7 @@
 ;; route order, then `HEAD` if one of them is `GET`, then `OPTIONS`, which
 ;; `handle` answers for every path that has a route. Empty when no route has
 ;; the path.
-(: allowed-methods (-> Router (Array string) (Vec string)))
+(: allowed-methods (-> Router (Array StringSlice) (Vec string)))
 (defun (allowed-methods rt pieces)
   (def written
     (loop (:for r (record-ref rt routes))
@@ -274,10 +275,9 @@
             Unmatched
             (WrongMethod (string-join allow ", "))))))
 
-;; The parameters are slices of the path, which the request holds anyway. A
-;; parameter kept after the request keeps the path alive with it, a few dozen
-;; bytes; copying each would cost an allocation for every request.
-(: bind-match (-> Request Route (Array string) Match))
+;; Only the route that matched copies its parameters out of the path, so a
+;; route with none allocates no string for them.
+(: bind-match (-> Request Route (Array StringSlice) Match))
 (defun (bind-match req r pieces)
   (def segs (record-ref r segments))
   (def params (if (has-params? segs) (bind-params segs pieces) (map-empty)))

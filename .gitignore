@@ -5,3 +5,4 @@
 *.bjobuild
 *.runtimeconfig.json
 *.deps.json
+*.bjoi

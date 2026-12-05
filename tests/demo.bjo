@@ -1050,7 +1050,7 @@
                     (Result string (Vec Item)))
             ((Ok _) "read")
             ((Err why) why))
-          "Item.count: expected an integer")
+          "[0]: Item.count: expected an integer")
   (expect "and one that is not JSON at all, as for request-json"
           (match (: (request-json-as (json-request "{")) (Result string Item))
             ((Ok _) "read")
@@ -1063,11 +1063,11 @@
               ((Ok i) (record-ref i name))
               ((Err why) why)))
           "nails")
-  (expect "an answer in JSON, from a record, sorted by key"
+  (expect "an answer in JSON, from a record, in the order it declares its fields"
           (let ((r (json (Item (name "nails") (count 3) (tags ["iron"])))))
             (str (response-content-type r) " " (int->string (response-status r)) " "
                  (response-text-or r)))
-          "application/json; charset=utf-8 200 {\"count\":3,\"name\":\"nails\",\"tags\":[\"iron\"]}")
+          "application/json; charset=utf-8 200 {\"name\":\"nails\",\"count\":3,\"tags\":[\"iron\"]}")
   (expect "from a map, with a status"
           (response-text-or (json (map-set (map-empty) "ok" #t) #:status 202))
           "{\"ok\":true}")
@@ -1170,12 +1170,12 @@
               (expect "a JSON body read as records, answered in JSON"
                       (json-post "/json/total"
                                  (string->bytes "[{\"name\":\"nails\",\"count\":3},{\"name\":\"screws\",\"count\":4,\"tags\":[\"m4\"]}]"))
-                      (str "201 | {\"items\":[{\"count\":3,\"name\":\"nails\",\"tags\":[]},"
-                           "{\"count\":4,\"name\":\"screws\",\"tags\":[\"m4\"]}],\"total\":7}"))
+                      (str "201 | {\"items\":[{\"name\":\"nails\",\"count\":3,\"tags\":[]},"
+                           "{\"name\":\"screws\",\"count\":4,\"tags\":[\"m4\"]}],\"total\":7}"))
 
               (expect "a JSON body of the wrong shape, answered 400 by the handler with why"
                       (json-post "/json/total" (string->bytes "[{\"name\":\"nails\"}]"))
-                      "400 | 400 Bad Request: Item: the object has no \"count\" field\n")
+                      "400 | 400 Bad Request: [0]: Item: the object has no \"count\" field\n")
 
               (expect "a body that is not JSON, answered 400 by the handler with where"
                       (json-post "/json/kind" (string->bytes "{\"a\": }"))

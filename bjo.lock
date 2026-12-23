@@ -1,5 +1,5 @@
 (lock
   (locked
-    (package (name (net websocket)) (version "0.6.1")
+    (package (name (net websocket)) (version "0.6.2")
              (source (git (url "https://github.com/bjoli/websocket")))
-             (commit "8624a7af19727d274d2c771884cb7dc93f4b8bba"))))
+             (commit "283bc9410c0588269de340e79708c934031dc781"))))

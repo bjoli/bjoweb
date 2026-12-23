@@ -209,7 +209,7 @@
 
 (: add-header (-> (Map string string) string (Map string string)))
 (defun (add-header all line)
-  (def pieces (string-split line ":"))
+  (def pieces (string-split/vec line ":"))
   (if (< (vec-length pieces) 2)
       all
       (let ((name (string-downcase (string-trim (vec-ref pieces 0)))))
@@ -350,7 +350,7 @@
 
 (: add-param (-> (Map string string) string (Map string string)))
 (defun (add-param all field)
-  (def pieces (string-split field "="))
+  (def pieces (string-split/vec field "="))
   (if (< (vec-length pieces) 2)
       all
       (let ((name (string-downcase (string-trim (vec-ref pieces 0)))))

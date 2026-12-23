@@ -57,8 +57,8 @@
 ;; The token a response sets, as the browser keeps it.
 (: token-of (-> Response string))
 (defun (token-of r)
-  (def first (vec-ref (string-split (header-of r "Set-Cookie") ";") 0))
-  (vec-ref (string-split first "=") 1))
+  (def first (vec-ref (string-split/vec (header-of r "Set-Cookie") ";") 0))
+  (vec-ref (string-split/vec first "=") 1))
 
 ;; What a protected page answers: the user's name, or the status and where it
 ;; redirects.
@@ -122,7 +122,7 @@
     (expect "a login sets a careful cookie, kept until the browser closes"
             (string-join (vec-map (fun (part) (string-trim part))
                                   (vec-filter (fun (part) (not (string-contains? part "__Host-session=")))
-                                              (string-split (header-of login "Set-Cookie") ";")))
+                                              (string-split/vec (header-of login "Set-Cookie") ";")))
                          "; ")
             "Path=/; Secure; HttpOnly; SameSite=Lax")
     (expect "the token is 64 hex digits" (string-length ada) 64)

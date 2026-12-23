@@ -384,7 +384,7 @@
 ;; The value in `pair`, `name=value`, if the name is `name`.
 (: cookie-named (-> string string (Option string)))
 (defun (cookie-named name pair)
-  (def parts (string-split pair "="))
+  (def parts (string-split/vec pair "="))
   (if (and (>= (vec-length parts) 2) (= (string-trim (vec-ref parts 0)) name))
       (Some (unescape (unquoted (string-trim (join-rest parts)))))
       None))
@@ -599,7 +599,7 @@
 
 (: add-parameter (-> (Map string (Vec string)) string (Map string (Vec string))))
 (defun (add-parameter all pair)
-  (def parts (string-split pair "="))
+  (def parts (string-split/vec pair "="))
   (def name (url-decode (vec-ref parts 0)))
   ;; Splits on the first '=' to separate key and value.
   (def value (if (< (vec-length parts) 2) "" (url-decode (join-rest parts))))
@@ -741,7 +741,7 @@
   (str (if (string-empty? event) "" (str "event: " event "\n"))
        (if (string-empty? id) "" (str "id: " id "\n"))
        (string-join (vec-map (fun (l) (str "data: " l "\n"))
-                             (string-split (string-replace (string-replace data "\r\n" "\n") "\r" "\n")
+                             (string-split/vec (string-replace (string-replace data "\r\n" "\n") "\r" "\n")
                                            "\n"))
                     "")
        "\n"))

@@ -38,6 +38,7 @@
 ;; .NET interoperability definitions.
 
 (import/class
+  ((Nullable %a) (: System.Nullable))
   (App         (: Microsoft.AspNetCore.Builder.WebApplication))
   (AppBuilder  (: Microsoft.AspNetCore.Builder.WebApplicationBuilder))
   (Pipeline    (: Microsoft.AspNetCore.Builder.IApplicationBuilder))
@@ -777,7 +778,7 @@
   (match (cast Object (size-limit (ctx-features ctx)))
     ((:is Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature feature)
      (unless (limit-fixed? feature)
-       (limit! feature (cast (System.Nullable long) (cast System.Int64 limit)))))
+       (limit! feature (Nullable. (cast System.Int64 limit)))))
     (_ unit))
   (cast InputPort (BodyIn. (in-body (ctx-request ctx)) #f)))
 
@@ -1068,7 +1069,7 @@
 ;; Bjolang string, then a .NET one, about 125 bytes a response.
 (: content-length! (-> Outgoing long void))
 (defun (content-length! out n)
-  (out-length! out (cast (System.Nullable long) n)))
+  (out-length! out (Nullable. n)))
 
 ;; The status, the content type and the headers. `drop-length` leaves out a
 ;; `Content-Length` among them, for a body whose length is known here.

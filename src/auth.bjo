@@ -382,7 +382,7 @@
 ;; The host and port of an origin: `https://a.example:8443` is `a.example:8443`.
 (: origin-host (-> string string))
 (defun (origin-host origin)
-  (def parts (string-split origin "://"))
+  (def parts (string-split/vec origin "://"))
   (if (= (vec-length parts) 2) (vec-ref parts 1) ""))
 
 (: cross-origin? (-> Request (Vec string) bool))

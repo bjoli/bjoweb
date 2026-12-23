@@ -558,7 +558,7 @@
       ((Ok (Tuple in out))
        (send-get! out path)
        ;; The leading dot anchors the match at a byte boundary.
-       (def parts (string-split (str "." (drain-dotted in)) ".13.10.13.10."))
+       (def parts (string-split/vec (str "." (drain-dotted in)) ".13.10.13.10."))
        (if (< (vec-length parts) 2) "no blank line" (vec-ref parts 1))))))
 
 (: send-get! (-bjo-> OutputPort string void))
@@ -599,10 +599,10 @@
        (write-bytes! out body)
        (flush-port out)
        (def all (all-that-arrives in))
-       (def status-line (vec-ref (string-split all "\r\n") 0))
-       (def code (let ((words (string-split status-line " ")))
+       (def status-line (vec-ref (string-split/vec all "\r\n") 0))
+       (def code (let ((words (string-split/vec status-line " ")))
                    (if (< (vec-length words) 2) status-line (vec-ref words 1))))
-       (def halves (string-split all "\r\n\r\n"))
+       (def halves (string-split/vec all "\r\n\r\n"))
        (str code " | " (if (< (vec-length halves) 2) "" (vec-ref halves 1)))))))
 
 ;; 1800 bytes in three chunks of 600, which is 258 in hex.
@@ -894,7 +894,7 @@
 (: round-trip (-> string string))
 (defun (round-trip value)
   (def header (set-cookies (with-cookie (text "") "k" value)))
-  (cookies-in (vec-ref (string-split header ";") 0) ["k"]))
+  (cookies-in (vec-ref (string-split/vec header ";") 0) ["k"]))
 
 ;; A GET over a plain socket, with `extra` among its headers: everything that
 ;; comes back.
@@ -913,13 +913,13 @@
 
 (: after-head (-> string string))
 (defun (after-head all)
-  (def halves (string-split all "\r\n\r\n"))
+  (def halves (string-split/vec all "\r\n\r\n"))
   (if (< (vec-length halves) 2) "" (vec-ref halves 1)))
 
 ;; The `Set-Cookie` lines in a response's head.
 (: set-cookie-lines (-> string string))
 (defun (set-cookie-lines all)
-  (string-join (loop (:for line (string-split (vec-ref (string-split all "\r\n\r\n") 0) "\r\n"))
+  (string-join (loop (:for line (string-split (vec-ref (string-split/vec all "\r\n\r\n") 0) "\r\n"))
                      (:when (string-starts-with? line "Set-Cookie: "))
                      (:acc out (vecing line)))
                " / "))
@@ -1182,7 +1182,7 @@
                       "400 | 400 Bad Request: line 1, column 7: '}' does not begin a value\n")
 
               (expect "a JSON body that is not UTF-8 is refused, not read as U+FFFD"
-                      (vec-ref (string-split (json-post "/json/kind" #[34 255 34]) " ") 0)
+                      (vec-ref (string-split/vec (json-post "/json/kind" #[34 255 34]) " ") 0)
                       "400")
 
               (expect "a JSON body as a tree"
@@ -1231,7 +1231,7 @@
                       413)
 
               (expect "and so is a chunked one, once it has gone over"
-                      (vec-ref (string-split (post-raw port "/echo" "Transfer-Encoding: chunked\r\n"
+                      (vec-ref (string-split/vec (post-raw port "/echo" "Transfer-Encoding: chunked\r\n"
                                                        (chunked-1800))
                                              " ")
                                0)
@@ -1279,13 +1279,13 @@
                            "|b - text/plain 7"))
 
               (expect "a multipart body that never closes is answered 400"
-                      (vec-ref (string-split (post-multipart port "/form" multipart (form-part "a" "" "1"))
+                      (vec-ref (string-split/vec (post-multipart port "/form" multipart (form-part "a" "" "1"))
                                              " ")
                                0)
                       "400")
 
               (expect "and so are parts asked of a body with no boundary"
-                      (vec-ref (string-split (post-multipart port "/parts" "multipart/form-data"
+                      (vec-ref (string-split/vec (post-multipart port "/parts" "multipart/form-data"
                                                              small-form)
                                              " ")
                                0)
@@ -1409,12 +1409,12 @@
 
               (expect "HEAD answers a streamed route without calling its writer"
                       (let ((answer (length-of (request http/HEAD (str base "/stream/head")))))
-                        (str (vec-ref (string-split answer " ") 0) " " (probed)))
+                        (str (vec-ref (string-split/vec answer " ") 0) " " (probed)))
                       "200 not called")
 
               (expect "which GET does call"
                       (let ((answer (length-of (http-get (str base "/stream/head")))))
-                        (str (vec-ref (string-split answer " ") 0) " " (probed)))
+                        (str (vec-ref (string-split/vec answer " ") 0) " " (probed)))
                       "200 called")
 
               ;; --- server-sent events -------------------------------------

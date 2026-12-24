@@ -560,13 +560,22 @@
 (: json (-> %a (#:status int) Response) (where (->json %a)))
 (defun (json value #:status 200) (json-text (json->string (->json value)) #:status status))
 
+;; Reads what is left of `p`. A body that comes in one read is not copied.
 (: read-to-end (-bjo-> InputPort (Array byte)))
 (defbjo (read-to-end p)
-  (def all (Collected.))
-  (let go ()
-    (match (read-some p)
-      ((Some chunk) (collect! all chunk 0 (array-length chunk)) (go))
-      (None (collected all)))))
+  (match (read-some p)
+    (None #[])
+    ((Some first)
+     (match (read-some p)
+       (None first)
+       ((Some second)
+        (def all (Collected.))
+        (collect! all first 0 (array-length first))
+        (let go ((chunk second))
+          (collect! all chunk 0 (array-length chunk))
+          (match (read-some p)
+            ((Some next) (go next))
+            (None (collected all)))))))))
 
 ;; A pipe is in memory, so writing all of it at once never waits.
 (: bytes-port (-> (Array byte) InputPort))

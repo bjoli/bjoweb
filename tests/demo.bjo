@@ -587,8 +587,8 @@
 
 ;; A POST over a plain socket, with `framing` saying how long its body is and
 ;; `body` sent as it is: the status code of the answer, and its body.
-(: post-raw (-bjo-> int string string (Array byte) string))
-(defbjo (post-raw port path framing body)
+(: post-raw (-bjo-> int string string (Array byte) (#:split int) string))
+(defbjo (post-raw port path framing body #:split 0)
   (with-scope
     (match (tcp-connect "127.0.0.1" port)
       ((Err e) (str "refused: " (.-Message e)))
@@ -597,7 +597,12 @@
                                               "Host: localhost\r\n"
                                               "Connection: close\r\n"
                                               framing "\r\n")))
-       (write-bytes! out body)
+       ;; In two parts, with a pause between, when `split` is not 0.
+       (unless (= split 0)
+         (write-bytes! out (iarray->array (subarray->iarray body 0 split)))
+         (flush-port out)
+         (sync (timeout (milliseconds 50))))
+       (write-bytes! out (iarray->array (subarray->iarray body split (- (array-length body) split))))
        (flush-port out)
        (def all (all-that-arrives in))
        (def status-line (vec-ref (string-split/vec all "\r\n") 0))
@@ -1261,6 +1266,18 @@
               (expect "bytes, as they came"
                       (post-raw port "/dotted" "Content-Length: 4\r\n" #[0 1 254 255])
                       "200 | 0.1.254.255.")
+
+              (expect "a body that arrives in two parts"
+                      (post-raw port "/dotted" "Content-Length: 4\r\n" #[0 1 254 255] #:split 3)
+                      "200 | 0.1.254.255.")
+
+              (expect "an empty body"
+                      (post-raw port "/dotted" "Content-Length: 0\r\n" #[])
+                      "200 | ")
+
+              (expect "a body bigger than the buffer it is read through"
+                      (fetched (http-post (str base "/upload") (text-body (xs 40000))))
+                      (Tuple 200 "40000"))
 
               (expect "a body over #:max-body is refused with 413"
                       (match (fetched (http-post (str base "/echo") (text-body (xs 2000))))

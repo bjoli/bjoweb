@@ -32,13 +32,14 @@
                               (response-text http-text))
                       "http/"))
 (import (only (std net) tcp-connect))
-(import (only (std ports) read-some read-some-evt write-bytes!))
+(import (only (std ports) byte-pipe read-some read-some-evt write-bytes!))
 (import (std inbox))
 (import (bjoweb core))
 (import (bjoweb router))
 (import (bjoweb server))
 (import (net websocket protocol))
 (import (net websocket client))
+(import (only (text json) json->string))
 (import (text json-codec))
 
 ;; ---------------------------------------------------------------------------
@@ -941,6 +942,27 @@
 (defun (json-request body)
   (make-request "POST" "/" (map-empty) (map-set (map-empty) "content-type" "application/json") body))
 
+;; The same from bytes, which need not be UTF-8.
+(: json-request/bytes (-> (Array byte) Request))
+(defun (json-request/bytes body)
+  (make-request/streamed "POST"
+                         "/"
+                         (map-empty)
+                         (map->headers (map-empty))
+                         (fun (_)
+                           (match (byte-pipe)
+                             ((Tuple in out)
+                              (write-bytes! out body)
+                              (close-output-port out)
+                              in)))
+                         1000000))
+
+(: json-outcome (-bjo-> Request string))
+(defbjo (json-outcome r)
+  (match (request-json r)
+    ((Ok j) (json->string j))
+    ((Err why) why)))
+
 (: response-text-or (-> Response string))
 (defun (response-text-or r)
   (match (response-text r)
@@ -1039,6 +1061,21 @@
             ((Ok _) "read")
             ((Err why) why))
           "line 1, column 7: ']' does not begin a value")
+  (expect "a byte that is not UTF-8 in a string is an Err saying where"
+          (json-outcome (json-request/bytes #[91uy 49uy 44uy 10uy 34uy 97uy 255uy 34uy 93uy]))
+          "line 2, column 3: a string has to be UTF-8, and this byte is not")
+  (expect "and one outside a string"
+          (json-outcome (json-request/bytes #[91uy 49uy 44uy 255uy 93uy]))
+          "line 1, column 4: a byte that is not UTF-8 does not begin a value")
+  (expect "a byte order mark is skipped"
+          (json-outcome (json-request/bytes #[239uy 187uy 191uy 91uy 49uy 93uy]))
+          "[1]")
+  (expect "an empty body is an Err"
+          (json-outcome (json-request/bytes (make-array 0)))
+          "line 1, column 1: the document ended where a value was expected")
+  (expect "text outside ASCII"
+          (json-outcome (json-request/bytes (string->bytes "{\"å\": \"€😀\"}")))
+          "{\"å\":\"€😀\"}")
   (expect "a JSON body read as a record"
           (match (: (request-json-as (json-request "{\"name\":\"nails\",\"count\":3}")) (Result string Item))
             ((Ok i) (str (record-ref i name) " " (int->string (record-ref i count)) " "

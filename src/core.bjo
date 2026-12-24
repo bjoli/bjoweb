@@ -68,7 +68,7 @@
 (import (only (std inbox) WhenFull make-inbox inbox-close! inbox-closed))
 (import (net websocket protocol))
 (import (bjoweb multipart))
-(import (only (text json) Json read-json json->string))
+(import (only (text json) Json parse-json read-json json->string))
 (import (text json-codec))
 
 ;; A multipart body's parts, passed on so that one import is enough.
@@ -536,7 +536,12 @@
 ;; `#:max-body` still raises, and the server answers 413. The `Content-Type` is
 ;; not looked at.
 (: request-json (-bjo-> Request (Result string Json)))
-(defbjo (request-json r) (read-json (bytes-port (request-bytes r))))
+(defbjo (request-json r)
+  (def bytes (request-bytes r))
+  (match (bytes->string bytes)
+    ((Ok text) (parse-json text))
+    ;; Not UTF-8. Reading the bytes gives the error with its place.
+    ((Err _) (read-json (bytes-port bytes)))))
 
 ;; The body as JSON, read as the type the caller wants: a record declared with
 ;; `def/json-type`, a `Vec` or a `Map` of one, or any type with a `json->`
